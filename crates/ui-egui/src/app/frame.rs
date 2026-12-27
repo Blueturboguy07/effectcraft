@@ -97,7 +97,12 @@ impl EffectcraftApp {
                     panels::viewers::on_open_comp(self, c);
                     self.ui.timeline.pps = None;
                 }
-                effectcraft_engine::Event::Toast { message, .. } => self.toast = Some((message, self.now)),
+                effectcraft_engine::Event::Toast { message, error } => {
+                    if error {
+                        self.note_error(&message);
+                    }
+                    self.toast = Some((message, self.now));
+                }
                 effectcraft_engine::Event::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
                 // Frames are keyed by content: an edit keeps those of comps it doesn't touch.
                 effectcraft_engine::Event::ProjectChanged { .. } => {}
@@ -419,6 +424,9 @@ impl EffectcraftApp {
         let header_h = 40.0;
         let header = egui::Rect::from_min_size(egui::pos2(full.min.x, top), egui::vec2(full.width(), header_h));
         header::show(self, ui, header);
+        // For the lines "Also sent" of a bug report: a fixed name, never one of the project.
+        #[cfg(not(target_arch = "wasm32"))]
+        craft_publik::report::page(if self.ui.start_screen { "Home" } else { "Editor" });
         let body = egui::Rect::from_min_max(egui::pos2(full.min.x + 4.0, header.max.y + 2.0), egui::pos2(full.max.x - 4.0, full.max.y - 4.0));
         crate::color_picker::note_dialog(&ctx, self.dialog);
         // After the shortcuts, menus and header, which can replace the project (New, Open).
@@ -471,6 +479,25 @@ impl EffectcraftApp {
         self.ui.status = msg;
     }
 
+    /// Notes an error that the person saw, for the lines "Also sent" of a bug report. The names of
+    /// items and layers are private; the publik module takes out paths and quoted names itself.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn note_error(&self, text: &str) {
+        let items = self.session.project.items.values();
+        let mut names: Vec<&str> = items
+            .flat_map(|i| std::iter::once(&i.name).chain(i.as_comp().into_iter().flat_map(|c| c.layers.iter().map(|l| &l.name))))
+            .map(|n| n.trim())
+            .collect();
+        names.retain(|n| n.chars().count() > 1);
+        names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+        // The engine puts names between backticks, which the module does not take for quotes.
+        let text = names.iter().fold(text.replace('`', "\""), |t, n| t.replace(n, "[name]"));
+        craft_publik::report::message(&text);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn note_error(&self, _text: &str) {}
+
     /// The status message or the latest toast, bottom left (`lift` points higher while the
     /// Importing card is there).
     fn draw_toast(&mut self, ui: &mut egui::Ui, full: egui::Rect, lift: f32) {
@@ -510,6 +537,9 @@ impl EffectcraftApp {
                 // Each message gets its own 5 s (a new one doesn't inherit the old one's time).
                 let key = egui::Id::unique("status-since");
                 let shown = ui.data(|d| d.get_temp::<(f64, String)>(key)).filter(|(_, m)| *m == self.ui.status);
+                if shown.is_none() && self.session.last_error.as_ref() == Some(&self.ui.status) {
+                    self.note_error(&self.ui.status);
+                }
                 let since = shown.map_or(now, |(t, _)| t);
                 ui.data_mut(|d| d.insert_temp(key, (since, self.ui.status.clone())));
                 if now - since > 5.0 {

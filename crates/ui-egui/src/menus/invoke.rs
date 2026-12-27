@@ -187,6 +187,13 @@ pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: V
     if matches!(id, "effects.copyPresetsFolderPath" | "mediaBrowser.copySourcePath") {
         return frontend(app, ctx, id, params);
     }
+    // Help ▸ Report a Bug: publik's page, drawn over the app. The web build has no publik module
+    // and keeps the engine's link.
+    #[cfg(not(target_arch = "wasm32"))]
+    if id == "help.reportIssue" {
+        craft_publik::report::open();
+        return Ok(Value::Null);
+    }
     // Layer ▸ New ▸ Text (menu, shortcut, context menus) puts an insertion point in the centre of
     // the comp, as After Effects does, so typing goes into Source Text rather than running
     // shortcuts (#866). `engine.execute` keeps the headless default.

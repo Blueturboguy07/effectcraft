@@ -52,6 +52,9 @@ fn ask(app: &mut EffectcraftApp, id: &str, params: &Value) -> bool {
     }
     app.dialog_state.unsaved.command = Some((id.to_string(), params.clone()));
     app.dialog = Some(Dialog::UnsavedChanges);
+    // Quitting while the page "Report a Bug" is open: the question must be seen. Its text stays.
+    #[cfg(not(target_arch = "wasm32"))]
+    craft_publik::report::close();
     true
 }
 

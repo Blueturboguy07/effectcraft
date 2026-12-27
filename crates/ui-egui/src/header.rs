@@ -18,7 +18,7 @@ use effectcraft_engine::viewer as vw;
 
 /// Draws the Tools bar into `rect`: brand (About), Home, the tool slots with their fly-out
 /// menus and press-and-hold picks, options for the active tool (shape paint, puppet, roto),
-/// Snapping, then GitHub, website, appearance and workspace controls. Clicks apply
+/// Snapping, then "Report a Bug", GitHub, website, appearance and workspace controls. Clicks apply
 /// tool, dialog, theme and workspace changes to `app` or run their commands.
 pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let t = app.tokens;
@@ -30,9 +30,18 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let x = brand_and_home(app, ui, &p, x, cy);
     let x = tool_slots(app, ui, &p, x, cy);
     let x = tool_options_bar(app, ui, &p, x + 10.0, cy);
-    let x = snapping_toggle(app, ui, &p, x, cy);
-    right_side(app, ui, &p, rect, x, cy);
+    // What stays free right of Snapping: the checkbox, its label and the options button. In a narrow
+    // window long tool options take its place (it is also in the View menu).
+    let snapping = 44.0 + p.layout_no_wrap(tr("Snapping").to_string(), Tokens::ui(12.0), t.text_dim).size().x;
+    let free = rect.max.x - 10.0 - REPORT_SLOT - x - snapping;
+    let x = if free >= CONTROLS_W { snapping_toggle(app, ui, &p, x, cy) } else { x };
+    right_side(app, ui, &p, rect, x, cy, free >= CONTROLS_W + 60.0);
 }
+
+/// The round "Report a Bug" button with its spacing. The web build has no publik module.
+const REPORT_SLOT: f32 = if cfg!(target_arch = "wasm32") { 0.0 } else { 30.0 };
+/// The appearance button, the line and the button with all workspaces.
+const CONTROLS_W: f32 = 76.0;
 
 /// The brand mark (About) and the Home button; returns the x after them.
 fn brand_and_home(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, mut x: f32, cy: f32) -> f32 {
@@ -283,10 +292,21 @@ fn snapping_toggle(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painte
     x
 }
 
-/// Right side: community buttons, appearance and workspaces; `left` is where the tools end.
-fn right_side(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, rect: Rect, left: f32, cy: f32) {
+/// Right side: Report a Bug, community buttons (when there is room for them: they are also in the
+/// Help menu), appearance and workspaces; `left` is where the tools end.
+fn right_side(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, rect: Rect, left: f32, cy: f32, community: bool) {
     let t = app.tokens;
-    let rx = community_buttons(app, ui, rect.max.x - 10.0, cy);
+    let mut rx = rect.max.x - 10.0;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let r = Rect::from_min_max(pos2(rx - 26.0, cy - 13.0), pos2(rx, cy + 13.0));
+        craft_publik::report::button(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), r.width());
+        app.auto.add("header.reportIssue", r, "Report a Bug");
+    }
+    rx -= REPORT_SLOT;
+    if community {
+        rx = community_buttons(app, ui, rx, cy);
+    }
     let mut rx = appearance_button(app, ui, rx, cy);
     rx -= 10.0;
     p.line_segment([pos2(rx, cy - 10.0), pos2(rx, cy + 10.0)], Stroke::new(1.0, t.separator));
