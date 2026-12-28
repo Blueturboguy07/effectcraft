@@ -529,7 +529,8 @@ impl eframe::App for Desktop {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         self.menu.update(&mut self.app, ctx);
-        self.app.tick(ctx, frame);
+        // The page "Report a Bug" keeps its keys to itself.
+        craft_publik::report::behind(ctx, || self.app.tick(ctx, frame));
         self.app.finish_ime_logic(ctx);
         if let Some(asked) = &self.file_dialogs {
             sheet_dialogs::show_asked(asked, frame, ctx);
@@ -573,7 +574,8 @@ impl eframe::App for Desktop {
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         #[cfg(target_os = "macos")]
-        self.apple_events.feed(self.app.is_ready(), ctx, raw_input);
+        // A document from Finder waits while the page "Report a Bug" covers the app.
+        self.apple_events.feed(self.app.is_ready() && !craft_publik::report::is_open(), ctx, raw_input);
         self.app.raw_input_hook(ctx, raw_input);
     }
 }

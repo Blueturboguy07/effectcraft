@@ -5,8 +5,16 @@ impl Session {
         Session::default()
     }
 
-    /// Run a command by id.
+    /// Run a command by id. An error is also in [`Session::last_error`].
     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value> {
+        let r = self.run_command(id, params);
+        if let Err(e) = &r {
+            self.last_error = Some(e.to_string());
+        }
+        r
+    }
+
+    fn run_command(&mut self, id: &str, params: Value) -> Result<Value> {
         let spec = commands::find(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
         if let Err(why) = (spec.enabled)(self) {
             // Explicit targets (agents, scripts) don't need a UI selection.

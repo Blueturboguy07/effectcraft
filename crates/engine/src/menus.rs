@@ -1316,7 +1316,7 @@ Help
   Enable Logging | help.enableLogging
   Reveal Logging File | help.revealLogFile
   ---
-  Provide Feedback... | help.reportIssue
+  Report a Bug | help.reportIssue
   ---
   ArtCraft Website | help.website
   EffectCraft Home Page | help.appPage

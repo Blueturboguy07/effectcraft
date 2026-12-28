@@ -269,6 +269,9 @@ pub struct Session {
     /// is, settings that guard what scripts may do can't change (see
     /// [`prefs::Scripting::same_permissions`]).
     pub script_calls: ScriptCalls,
+    /// The text of the last command that failed: a frontend can tell an error on its status line
+    /// from a hint.
+    pub last_error: Option<String>,
 }
 
 /// The count behind [`Session::running_for_script`]; only the engine changes it.
@@ -396,6 +399,7 @@ impl Default for Session {
             disk_salt_job: None,
             aux_footage: None,
             script_calls: ScriptCalls::default(),
+            last_error: None,
         }
     }
 }

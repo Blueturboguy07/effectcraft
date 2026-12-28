@@ -21,6 +21,15 @@ use serde_json::{Value, json};
 use crate::EffectcraftApp;
 use effectcraft_engine::menus::{MenuNode, menu_bar};
 
+// Whether the page "Report a Bug" covers the app.
+#[cfg(not(target_arch = "wasm32"))]
+use craft_publik::report::is_open as report_open;
+/// The web build has no publik module.
+#[cfg(target_arch = "wasm32")]
+fn report_open() -> bool {
+    false
+}
+
 /// What macOS performs itself (no command dispatch).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,7 +138,8 @@ impl NativeMenu {
 /// The native menu spec as the menu bar shows it now: [`build`], with the Edit items a text field
 /// takes ([`edits_text`]) enabled while one has the keyboard ([`text_field_window`]). Paste
 /// otherwise follows the project clipboard and would be greyed out with nothing copied there,
-/// while the field can paste.
+/// while the field can paste. While the page "Report a Bug" covers the app, only its commands
+/// ([`report_takes`]) are enabled.
 pub fn build_now(app: &EffectcraftApp, ctx: &egui::Context) -> NativeMenu {
     fn enable(app: &EffectcraftApp, nodes: &mut [NativeNode]) {
         for node in nodes {
@@ -150,8 +160,19 @@ pub fn build_now(app: &EffectcraftApp, ctx: &egui::Context) -> NativeMenu {
             }
         }
     }
+    fn cover(nodes: &mut [NativeNode]) {
+        for node in nodes {
+            match node {
+                NativeNode::Item(item) => item.enabled = report_takes(&item.command),
+                NativeNode::Submenu { children, .. } => cover(children),
+                _ => {}
+            }
+        }
+    }
     let mut menu = build(app);
-    if text_field_window(ctx).is_some() {
+    if report_open() {
+        cover(&mut menu.menus);
+    } else if text_field_window(ctx).is_some() {
         enable(app, &mut menu.menus);
     }
     menu
@@ -377,6 +398,7 @@ pub fn state_key(app: &EffectcraftApp) -> u64 {
     (app.ui.cache_when_idle, app.session.prefs.preview.active().include_audio, &app.ui.workspace, app.dialog.is_some()).hash(&mut h);
     // Window menu check marks: the panels on screen.
     crate::dock::PanelKind::ALL.iter().filter(|p| crate::menus::panel_shown(app, **p)).for_each(|p| p.hash(&mut h));
+    report_open().hash(&mut h);
     h.finish()
 }
 
@@ -385,6 +407,12 @@ pub fn state_key(app: &EffectcraftApp) -> u64 {
 /// egui text field).
 pub fn text_field_window(ctx: &egui::Context) -> Option<egui::ViewportId> {
     craft_ui::docking::typing_window(ctx).or_else(|| ctx.egui_wants_keyboard_input().then_some(egui::ViewportId::ROOT))
+}
+
+/// The menu commands that work while the page "Report a Bug" covers the app: the four that edit
+/// its text, and Quit.
+fn report_takes(command: &str) -> bool {
+    matches!(command, "edit.cut" | "edit.copy" | "edit.paste" | "edit.selectAll" | "app.quit")
 }
 
 /// Whether a focused text field takes the menu command `command` ([`activate`]): the native menu
@@ -451,10 +479,21 @@ fn send_to_text_field(app: &mut EffectcraftApp, ctx: &egui::Context, window: egu
 
 /// Run a native menu item (by id) the way the in-window menu bar does. While a text field has
 /// the keyboard ([`text_field_window`]), Edit ▸ Cut/Copy/Paste/Select All/Undo/Redo edit the
-/// text instead.
+/// text instead. While the page "Report a Bug" is open, its text takes them, and of the other
+/// commands only Quit runs.
 pub fn activate(app: &mut EffectcraftApp, ctx: &egui::Context, menu: &NativeMenu, id: &str) -> Result<Value, String> {
     let item = menu.find(id).ok_or_else(|| format!("no native menu item `{id}`"))?;
     let (command, params) = (item.command.clone(), item.params.clone());
+    if report_open() && command != "app.quit" {
+        // Into this pass: the app's queue of synthetic input stands still while the page is drawn.
+        let events = text_field_event(&command).filter(|_| report_takes(&command)).unwrap_or_default();
+        let paste = || app.hooks.clipboard_text.as_ref().and_then(|f| f()).map(egui::Event::Paste);
+        let events: Vec<_> =
+            events.into_iter().filter_map(|e| if matches!(e, egui::Event::Key { key: egui::Key::V, .. }) { paste() } else { Some(e) }).collect();
+        ctx.input_mut(|i| i.events.extend(events));
+        ctx.request_repaint();
+        return Ok(Value::Null);
+    }
     // The menu bar takes Cmd+D and Cmd+R before the window sees them: while a confirmation that
     // answers to the key is open, hand it back. Choosing the item with the mouse (no Cmd held)
     // still runs it.

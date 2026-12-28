@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "help.inAppTutorials",
             p
         )),
-        cmd!("help.reportIssue", "Provide Feedback...", ["Help"], None, "{}", always, |s, _| open(s, links::ISSUES.into())),
+        cmd!("help.reportIssue", "Report a Bug", ["Help"], None, "{}", always, |s, _| open(s, links::ISSUES.into())),
         cmd!(
             "help.sibling",
             "Other ArtCraft Apps",
